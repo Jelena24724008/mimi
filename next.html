@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>互动页面</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:#000;font-family:Arial,"Microsoft YaHei",sans-serif}.bg-video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}#character{position:fixed;left:50%;bottom:calc(3% - 40px);width:min(1050px,105vw);max-height:none;object-fit:contain;z-index:3;user-select:none;pointer-events:none;opacity:0;transform:translateX(-50%) scale(.96);transition:opacity .18s ease,transform 2s ease-in-out;filter:drop-shadow(0 18px 28px rgba(0,0,0,.45))}#character.visible{opacity:1;transform:translateX(-50%) scale(1)}#character.flying{animation:flying-jitter .9s steps(1) infinite,flying-drift 4s ease-in-out infinite}@keyframes flying-jitter{0%{margin:0 0}5%{margin:-18px 12px}10%{margin:10px -18px}15%{margin:-8px 14px}20%{margin:14px 8px}25%{margin:-12px -10px}30%{margin:6px 16px}35%{margin:-18px -6px}40%{margin:12px -14px}45%{margin:-6px 18px}50%{margin:16px 4px}55%{margin:-10px -16px}60%{margin:8px 12px}65%{margin:-14px 6px}70%{margin:4px -8px}75%{margin:18px 14px}80%{margin:-8px -12px}85%{margin:12px 18px}90%{margin:-16px 8px}95%{margin:6px -14px}100%{margin:-12px -6px}}@keyframes flying-drift{0%,100%{margin-top:0}50%{margin-top:-36px}}#character.move-to-manhole{transform:translateX(calc(-50% - 260px)) scale(.82)}#character[data-prefix="shu1"],#character[data-prefix="chong1"]{width:min(787.5px,78.75vw);max-height:131.25vh;transform:translateX(-50%) scale(.72);bottom:calc(3% - 40px)}#character[data-prefix="shu1"].visible,#character[data-prefix="chong1"].visible{transform:translateX(-50%) scale(.72)}#character[data-file="chong1yundao.png"]{bottom:calc(3% - 40px - 40px)}#character[data-prefix^="mao"]{bottom:20px !important}#character[data-prefix="mao1"],#character[data-prefix="mao3"]{bottom:20px !important}#character[data-prefix="mao2"],#character[data-prefix="mao2"].visible{transform:translateX(-50%) scale(1.25) !important}#character[data-prefix="mao1"],#character[data-prefix="mao1"].visible{transform:translateX(-50%) scale(1.25) !important}#character[data-file="niao1lashi.png"]{bottom:calc(3% - 40px)}#character[data-file="niao1lashi.png"].visible{transform:translateX(-50%) scale(1.25)}#character[data-file="shu1chuchang.png"]{bottom:calc(3% - 110px);transform:translateX(calc(-50% + 100px)) scale(.72)}#character[data-file="shu1chuchang.png"].visible{transform:translateX(calc(-50% + 100px)) scale(.72)}#character[data-prefix^="ren"]{width:min(1575px,157.5vw)}#character[data-file="ren1.png"]{top:100px;transform:translateX(-50%) scale(1);transition:opacity .18s ease}#character[data-file="ren1.png"].visible{transform:translateX(-50%) scale(1);transition:opacity .18s ease}#manhole{position:fixed;left:calc(50% - 360px);bottom:calc(7% - 40px);width:min(660px,66vw);max-height:60vh;object-fit:contain;z-index:2;user-select:none;pointer-events:none;opacity:0;transform:scale(.96);transition:opacity .18s ease,transform .18s ease;filter:drop-shadow(0 12px 20px rgba(0,0,0,.45))}#manhole.visible{opacity:1;transform:scale(1)}#status{position:fixed;left:30px;bottom:30px;z-index:10;color:#fff;font-size:18px;line-height:1.6;padding:12px 18px;border-radius:12px;background:rgba(0,0,0,.6);max-width:780px;word-break:break-all;text-align:left}#xuanze{position:fixed;top:0;left:50%;transform:translateX(-50%);width:75vw !important;max-width:none !important;height:auto;z-index:4;user-select:none;pointer-events:none;opacity:0;transition:opacity .18s ease}#xuanze.visible{opacity:1}
+</style>
+</head>
+<body>
+<video id="backgroundVideo" class="bg-video" autoplay muted loop playsinline><source src="images/beijing.mp4" type="video/mp4">当前浏览器不支持视频播放。</video>
+<img id="manhole" src="images/jinggai.png" alt="井盖"><img id="character" alt="互动角色"><img id="xuanze" src="images/xuanze.png" alt="选择图">
+<div id="status">正在连接语音识别...</div>
+<audio id="bgMusic" src="sound/malu.mp3" loop preload="auto"></audio>
+<audio id="renBgMusic" src="sound/rensheng.mp3" loop preload="auto"></audio>
+<script>
+const backgroundVideo=document.getElementById('backgroundVideo');
+const character=document.getElementById('character');
+const manhole=document.getElementById('manhole');
+const xuanze=document.getElementById('xuanze');
+const statusEl=document.getElementById('status');
+const imageFiles=['chong1chuchang.png','mao1chuchang.png','mao2chuchang.png','mao3chuchang.png','niao1chuchang.png','shu1chuchang.png'];
+const actionSuffixMap={fangsong:'fangsong',dajia:'dajia',wuyu:'wuyu',haipa:'haipa'};
+let currentSeries='';
+let remainingStartImages=[...imageFiles];
+let appearedStartImages=[];
+let isSpecialRound=false;
+let lastPauseAt=0;
+let isWaitingForVoice=false;
+let isWaitingForRen4Voice=false;
+let hasJumpedThisRound=false;
+let isGameFinished=false;
+let isEndingSequence=false;
+let hideTimer=null;
+let shuCharacterTimer=null;
+let shuManholeTimer=null;
+let renTimer=null;
+function getSeriesName(fileName){return fileName.replace(/chuchang\.png$/i,'')}
+function imagePath(fileName){return 'images/'+fileName+'?t='+Date.now()}
+function playBackground(){backgroundVideo.play().catch(function(error){console.warn('背景视频恢复播放失败:',error)})}
+function showCharacter(){character.style.opacity='';character.classList.add('visible')}
+function hideCharacter(){character.classList.remove('visible','move-to-manhole','flying');character.style.transform='';character.style.transition='';character.style.opacity='';xuanze.classList.remove('visible')}
+function showManhole(){manhole.classList.add('visible')}
+function hideManhole(){manhole.classList.remove('visible')}
+function clearRoundTimers(){clearTimeout(hideTimer);clearTimeout(shuCharacterTimer);clearTimeout(shuManholeTimer);clearTimeout(renTimer)}
+function resetRound(message){isWaitingForVoice=false;hasJumpedThisRound=false;isSpecialRound=false;lastPauseAt=backgroundVideo.currentTime;if(window.soundManager&&window.soundManager.stopAll){window.soundManager.stopAll()}statusEl.textContent=message||'互动结束，背景视频继续播放。'}
+function setCharacterImage(fileName,successText,onLoaded){character.onload=function(){showCharacter();if(fileName.toLowerCase()==='chong1chuchang.png'){character.classList.add('flying')}if(/chuchang\.png$/i.test(fileName)){xuanze.classList.add('visible')}else{xuanze.classList.remove('visible')}statusEl.textContent=successText||('已切换：'+fileName);if(window.soundManager){if(fileName.toLowerCase()==='dajia.png'){window.soundManager.playDajiaBySeries(currentSeries)}else{window.soundManager.playByPrefixForFile(fileName)}}if(onLoaded){onLoaded()}};character.onerror=function(){showCharacter();statusEl.textContent='图片不存在：images/'+fileName+'，请添加同系列图片或检查文件名';console.error('图片加载失败:',fileName)};character.dataset.prefix=getSeriesPrefix(fileName);character.dataset.file=fileName.toLowerCase();character.src=imagePath(fileName)}
+function getSeriesPrefix(fileName){const m=fileName.match(/^(ren\d*|shu\d*|chong\d*|niao\d*|mao\d*)/i);return m?m[1].toLowerCase():''}
+function goBlankPage(){window.location.href='blank.html'}
+function finishGame(){isGameFinished=true;isWaitingForVoice=false;hasJumpedThisRound=false;isSpecialRound=false;currentSeries='';clearRoundTimers();hideCharacter();hideManhole();statusEl.textContent='所有出场图片都已经出现过。等待下一次视频暂停进入结尾段。';playBackground()}
+function prepareStartImage(startImage,message){currentSeries=getSeriesName(startImage);setCharacterImage(startImage,message);if(currentSeries==='shu1'){showManhole();statusEl.textContent=message}}
+function selectRandomStartImage(){clearRoundTimers();hideManhole();character.classList.remove('move-to-manhole');if(remainingStartImages.length===0){startEndingSequence();return false}const randomIndex=Math.floor(Math.random()*remainingStartImages.length);const startImage=remainingStartImages.splice(randomIndex,1)[0];appearedStartImages.push(startImage);isSpecialRound=false;prepareStartImage(startImage,'视频暂停，角色出场：'+startImage+'。请发出声音互动。剩余出场图：'+remainingStartImages.length+' 张。');return true}
+function startPauseRound(){if(isEndingSequence){return}if(isGameFinished){backgroundVideo.pause();startEndingSequence();return}if(isWaitingForVoice||hasJumpedThisRound){return}backgroundVideo.pause();hasJumpedThisRound=false;isWaitingForVoice=selectRandomStartImage()}
+function finishRoundAfterJump(displaySeconds){clearRoundTimers();backgroundVideo.pause();hideTimer=setTimeout(function(){hideCharacter();hideManhole();resetRound('互动图片已消失，背景视频继续播放。');playBackground()},displaySeconds*1000)}
+function finishShuRound(){clearRoundTimers();statusEl.textContent='shu1 正在移动到井盖。';character.classList.add('move-to-manhole');const charRect=character.getBoundingClientRect();const holeRect=manhole.getBoundingClientRect();const targetX=holeRect.left+holeRect.width/2-(charRect.left+charRect.width/2);const targetY=holeRect.top+holeRect.height/2-(charRect.top+charRect.height/2);character.style.transition='transform 2s ease-in-out, opacity .4s ease .6s';character.style.transform='translate(calc(-50% + '+targetX+'px), '+targetY+'px) scale(.72)';shuCharacterTimer=setTimeout(function(){character.style.opacity='0';statusEl.textContent='shu1 已消失，井盖将在 1 秒后消失。';shuManholeTimer=setTimeout(function(){hideManhole();resetRound('井盖已消失，背景视频继续播放。');playBackground()},1000)},2000)}
+function getTargetFile(action){if(currentSeries==='chong1'){return 'chong1yundao.png'}if(currentSeries==='niao1'){if(action==='fangsong'){return 'niao1fangsong.png'}if(action==='haipa'||action==='dajia'){return 'niao1lashi.png'}if(action==='wuyu'){return 'niao1wuyu.png'}}if(action==='dajia'&&/^mao[123]$/i.test(currentSeries)){return 'dajia.png'}return currentSeries+actionSuffixMap[action]+'.png'}
+function switchByAction(action){if(isEndingSequence){goBlankPage();return}if(!isWaitingForVoice||hasJumpedThisRound){return}xuanze.classList.remove('visible');const suffix=actionSuffixMap[action];if(!suffix){statusEl.textContent='未知动作：'+action;return}hasJumpedThisRound=true;if(currentSeries==='shu1'){finishShuRound();return}const targetFile=getTargetFile(action);setCharacterImage(targetFile,'已互动：'+targetFile+'。图片将显示 10 秒，背景视频保持暂停。');finishRoundAfterJump(10)}
+function playRenStep(fileName,moveX,nextStep){hideCharacter();const isFirst=fileName.toLowerCase()==='ren1.png';const renScale=isFirst?1:1.2;character.style.transition=isFirst?'opacity .18s ease':'opacity .18s ease, transform 2.8s ease-in-out';character.style.transform='translateX(calc(-50% + '+moveX+'px)) scale('+renScale+')';setCharacterImage(fileName,'结尾段：'+fileName+'。此阶段说四种语音或"咪咪"会跳转到空白页。',function(){renTimer=setTimeout(function(){if(!isFirst){character.style.transform='translateX(calc(-50% + '+moveX+'px)) scale('+renScale+')'}},120);if(nextStep){renTimer=setTimeout(function(){hideCharacter();renTimer=setTimeout(nextStep,450)},3300)}})}
+function startEndingSequence(){clearRoundTimers();hideManhole();backgroundVideo.pause();isGameFinished=true;isEndingSequence=true;isWaitingForVoice=false;hasJumpedThisRound=false;isWaitingForRen4Voice=false;statusEl.textContent='进入结尾段。说四种语音或"咪咪"会跳转到空白页。';if(window.soundManager&&window.soundManager.stopAll){window.soundManager.stopAll()}if(window.soundManager){window.soundManager.playEnding()}const renBgMusic=document.getElementById('renBgMusic');if(renBgMusic){renBgMusic.volume=0.6;renBgMusic.currentTime=0;renBgMusic.play().catch(function(err){console.warn('人生音乐播放失败:',err)})}playRenStep('ren1.png',-50,function(){playRenStep('ren2.png',70,function(){playRenStep('ren3.png',-100,function(){playRenStep('ren4.png',0,null);isWaitingForRen4Voice=true})})})}
+function setupBackgroundPause(){backgroundVideo.addEventListener('timeupdate',function(){if(!isEndingSequence&&!isWaitingForVoice&&!hasJumpedThisRound&&backgroundVideo.currentTime-lastPauseAt>=4){lastPauseAt=backgroundVideo.currentTime;startPauseRound()}});backgroundVideo.addEventListener('seeked',function(){lastPauseAt=backgroundVideo.currentTime});backgroundVideo.addEventListener('ended',function(){lastPauseAt=0})}
+setupBackgroundPause();
+const socket=new WebSocket('ws://localhost:8765');
+socket.onopen=function(){statusEl.textContent='语音识别已连接。等待背景视频播放 10 秒后出现角色。';console.log('WebSocket 已连接')};
+socket.onmessage=function(event){const msg=event.data;console.log('收到 Python 消息:',msg);if(!msg){return}if(isEndingSequence&&(msg==='next'||msg.startsWith('action:'))){if(isWaitingForRen4Voice){hideCharacter();isWaitingForRen4Voice=false}goBlankPage();return}if(msg==='next'){return}if(msg.startsWith('action:')){switchByAction(msg.slice('action:'.length));return}if(msg.endsWith('.png')&&isWaitingForVoice&&!hasJumpedThisRound){const chuchangMatch=msg.match(/(.+)chuchang\.png$/i);if(chuchangMatch){currentSeries=chuchangMatch[1]}hasJumpedThisRound=true;setCharacterImage(msg,'已互动：'+msg+'。图片将显示 10 秒，背景视频保持暂停。');finishRoundAfterJump(10);return}statusEl.textContent=isWaitingForVoice?'识别到：'+msg:'请等待角色出场后再互动'};
+socket.onerror=function(event){statusEl.textContent='连接失败，请确认 sever.py 正在运行';console.error('WebSocket 错误:',event)};
+socket.onclose=function(event){statusEl.textContent='语音服务已断开，code='+event.code;console.warn('WebSocket 已断开:',event)};
+// ============================================================
+// 声音管理模块 (Sound Manager) - next.html 用
+// 按图片前缀 / 动作触发对应音效
+// ============================================================
+(function() {
+  const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  const soundBuffers = {};
+  const soundSources = [];
+  let currentSource = null;
+  const SOUND_DIR = 'images/sound/';
+
+  // 音效映射表（前缀 + 动作 -> 实际文件名）
+  const SOUND_EVENTS = {
+    // 出场音效（chuchang）
+    'mao1chuchang': 'mao1chuchang.mp3',
+    'mao2chuchang': 'mao2chuchang.mp3',
+    'mao3chuchang': 'mao3chuchang.mp3',
+    'niao1chuchang': 'niao1chuchang.mp3',
+    'shu1chuchang': 'shu1chuchang.mp3',
+    'chong1chuchang': 'chong1chuchang.mp3',
+    // 猫动作音效
+    'mao1fangsong': 'mao1fangsong.mp3',
+    'mao1haipa': 'mao1haipa.mp3',
+    'mao1wuyu': 'mao1wuyu.mp3',
+    'mao2fangsong': 'mao2fangsong.mp3',
+    'mao2haipa': 'mao2haipa.mp3',
+    'mao2wuyu': 'mao2wuyu.mp3',
+    'mao3fangsong': 'mao3fangsong.mp3',
+    'mao3haipa': 'mao3haipa.mp3',
+    'mao3wuyu': 'mao3wuyu.mp3',
+    // 鸟动作音效
+    'niao1fangsong': 'niao1fangsong.mp3',
+    'niao1lashi': 'niao1lashi.mp3',
+    'niao1wuyu': 'niao1wuyu.mp3',
+    // 鼠动作音效
+    'shu1taopao': 'shu1taopao.mp3',
+    // 虫动作音效
+    'chong1yundao': 'chong1yundao.mp3',
+    // 战斗音效
+    'mao1dajia': 'mao1dajia.mp3',
+    'mao2dajia': 'mao2dajia.mp3',
+    'mao3dajia': 'mao3dajia.mp3',
+    // 结尾段（暂无对应文件）
+    'ending': 'ending.mp3'
+  };
+
+  function loadSound(name, fileName) {
+    return fetch(SOUND_DIR + fileName).then(function(res) {
+      if (!res.ok) {
+        throw new Error('无法加载声音: ' + fileName);
+      }
+      return res.arrayBuffer();
+    }).then(function(buffer) {
+      return audioContext.decodeAudioData(buffer);
+    }).then(function(decoded) {
+      soundBuffers[name] = decoded;
+    }).catch(function(err) {
+      console.warn('声音加载失败 (' + fileName + '):', err);
+    });
+  }
+
+  function playSound(name, options) {
+    options = options || {};
+    if (!soundBuffers[name]) {
+      return;
+    }
+    if (audioContext.state === 'suspended') {
+      audioContext.resume();
+    }
+    if (currentSource) {
+      try { currentSource.stop(); } catch (e) {}
+      const idx = soundSources.indexOf(currentSource);
+      if (idx > -1) {
+        soundSources.splice(idx, 1);
+      }
+      currentSource = null;
+    }
+    const source = audioContext.createBufferSource();
+    source.buffer = soundBuffers[name];
+    source.playbackRate.value = options.rate || 1;
+    if (options.volume !== undefined) {
+      const gainNode = audioContext.createGain();
+      gainNode.gain.value = options.volume;
+      source.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+    } else {
+      source.connect(audioContext.destination);
+    }
+    soundSources.push(source);
+    currentSource = source;
+    source.onended = function() {
+      const idx = soundSources.indexOf(source);
+      if (idx > -1) {
+        soundSources.splice(idx, 1);
+      }
+      if (currentSource === source) {
+        currentSource = null;
+      }
+    };
+    source.start(options.offset || 0, options.duration);
+  }
+
+  function stopAll() {
+    if (currentSource) {
+      try { currentSource.stop(); } catch (e) {}
+      const idx = soundSources.indexOf(currentSource);
+      if (idx > -1) {
+        soundSources.splice(idx, 1);
+      }
+      currentSource = null;
+    }
+  }
+
+  // 根据图片文件名提取前缀和动作，播放对应音效
+  function playByPrefixForFile(fileName) {
+    const m = fileName.match(/^([a-z]+\d*)(.+?)\.png$/i);
+    if (!m) {
+      console.warn('无法从文件名提取前缀/动作: ' + fileName);
+      return;
+    }
+    const prefix = m[1].toLowerCase();
+    const action = m[2].toLowerCase();
+    playByPrefix(prefix, action);
+  }
+
+  // 从文件名提取角色前缀（与主逻辑里的 getSeriesPrefix 一致）
+  function getSeriesPrefixFromFile(fileName) {
+    const m = fileName.match(/^(ren\d*|shu\d*|chong\d*|niao\d*|mao\d*)/i);
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  function playByPrefix(prefix, action) {
+    stopAll();
+    const key = action ? (prefix + action) : (prefix + 'chuchang');
+    if (soundBuffers[key]) {
+      playSound(key);
+    } else {
+      console.warn('未找到音效: ' + key);
+    }
+  }
+
+  // 根据动作和当前系列播放战斗音效
+  function playDajiaBySeries(series) {
+    if (series === 'mao1' && soundBuffers['mao1dajia']) {
+      playSound('mao1dajia');
+    } else if (series === 'mao2' && soundBuffers['mao2dajia']) {
+      playSound('mao2dajia');
+    } else if (series === 'mao3' && soundBuffers['mao3dajia']) {
+      playSound('mao3dajia');
+    } else if (soundBuffers['dajia']) {
+      playSound('dajia');
+    } else {
+      console.warn('未找到战斗音效');
+    }
+  }
+
+  window.soundManager = {
+    init: function() {
+      return Promise.all(
+        Object.keys(SOUND_EVENTS).map(function(name) {
+          return loadSound(name, SOUND_EVENTS[name]);
+        })
+      );
+    },
+    play: function(name) {
+      playSound(name);
+    },
+    playByPrefix: playByPrefix,
+    playByPrefixForFile: playByPrefixForFile,
+    playDajiaBySeries: playDajiaBySeries,
+    playEnding: function() {
+      if (soundBuffers['ending']) {
+        playSound('ending');
+      }
+    },
+    stopAll: stopAll
+  };
+
+  window.addEventListener('load', function() {
+    console.log('next.html 声音模块开始初始化');
+    window.soundManager.init().then(function() {
+      const loaded = Object.keys(soundBuffers).length;
+      const total = Object.keys(SOUND_EVENTS).length;
+      console.log('声音模块初始化完成，已加载 ' + loaded + ' / ' + total + ' 个音效');
+    }).catch(function(err) {
+      console.warn('声音模块初始化失败:', err);
+    });
+  });
+})();
+</script>
+<script>
+  const bgMusic = document.getElementById('bgMusic');
+  window.addEventListener('load', function() {
+    bgMusic.volume = 0.5;
+    bgMusic.play().catch(function(err) {
+      console.warn('背景音乐播放失败:', err);
+    });
+  });
+  window.addEventListener('beforeunload', function() {
+    bgMusic.pause();
+    bgMusic.currentTime = 0;
+    const renBgMusic = document.getElementById('renBgMusic');
+    if (renBgMusic) {
+      renBgMusic.pause();
+      renBgMusic.currentTime = 0;
+    }
+  });
+  window.addEventListener('unload', function() {
+    bgMusic.pause();
+    bgMusic.currentTime = 0;
+    const renBgMusic = document.getElementById('renBgMusic');
+    if (renBgMusic) {
+      renBgMusic.pause();
+      renBgMusic.currentTime = 0;
+    }
+  });
+</script>
+</body>
+</html>

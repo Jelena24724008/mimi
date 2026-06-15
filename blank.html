@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>吃饭页面</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:Arial,"Microsoft YaHei",sans-serif}
+.background{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+.wan-image{position:fixed;left:0;right:0;top:50px;bottom:50px;width:100%;height:calc(100vh - 100px);object-fit:contain;z-index:2;opacity:0;transform:scale(1.2);transition:opacity 0.4s ease,transform 0.4s ease;pointer-events:none}
+.wan-image.visible{opacity:1;transform:scale(1.2)}
+.status{position:fixed;left:30px;top:30px;z-index:3;color:#fff;background:rgba(0,0,0,.55);padding:12px 18px;border-radius:12px;font-size:18px;line-height:1.6}
+</style>
+</head>
+<body>
+<img class="background" src="images/chifan.png" alt="吃饭背景">
+<img class="wan-image" id="wan1" src="images/wan1.png" alt="wan1">
+<img class="wan-image" id="wan2" src="images/wan2.png" alt="wan2">
+<img class="wan-image" id="wan3" src="images/wan3.png" alt="wan3">
+<img class="wan-image" id="wan4" src="images/wan4.png" alt="wan4">
+<div class="status" id="status">动画播放中</div>
+<audio id="chichichiAudio" src="sound/chichichi.mp3" loop preload="auto"></audio>
+<script>
+const chichichiAudio = document.getElementById('chichichiAudio');
+chichichiAudio.volume = 0.7;
+chichichiAudio.play().catch(function(err) {
+  console.warn('chichichi 播放失败:', err);
+});
+const statusEl=document.getElementById('status');
+const wanImages=[
+    document.getElementById('wan1'),
+    document.getElementById('wan2'),
+    document.getElementById('wan3'),
+    document.getElementById('wan4'),
+];
+let canGoNext=false;
+function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+async function playAnimation(){
+    await wait(1000);
+    for(let i=0;i<wanImages.length;i++){
+        wanImages[i].classList.add('visible');
+        if(i<wanImages.length-1){
+            await wait(2000);
+            wanImages[i].classList.remove('visible');
+        }
+    }
+    await wait(3000);
+    chichichiAudio.pause();
+    chichichiAudio.currentTime = 0;
+    window.location.href='fourth.html';
+}
+function goFourth(){if(canGoNext){chichichiAudio.pause();chichichiAudio.currentTime=0;window.location.href='fourth.html'}}
+const socket=new WebSocket('ws://localhost:8765');
+socket.onopen=function(){statusEl.textContent='语音识别已连接，动画播放中'};
+socket.onmessage=function(event){if(event.data==='next'){goFourth()}};
+socket.onerror=function(){statusEl.textContent='连接失败，请确认 sever.py 正在运行'};
+socket.onclose=function(){statusEl.textContent='语音服务已断开'};
+playAnimation();
+</script>
+</body>
+</html>

@@ -1,0 +1,307 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>开头页面</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #000;
+        }
+
+        .bg-video {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+        }
+
+        .dark-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            background: #000;
+            opacity: 0;
+            transition: opacity 1s ease;
+            pointer-events: none;
+        }
+
+        .dark-overlay.active {
+            opacity: 0.72;
+        }
+
+        .white-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 4;
+            background: #fff;
+            opacity: 0;
+            transition: opacity 1.2s ease;
+            pointer-events: none;
+        }
+
+        .white-overlay.active {
+            opacity: 1;
+        }
+
+        .title-image {
+            position: fixed;
+            left: 50%;
+            top: 42%;
+            z-index: 3;
+            max-width: 72vw;
+            max-height: 42vh;
+            object-fit: contain;
+            opacity: 0;
+            transform: translate(-50%, -50%) scale(1.64);
+            transition: opacity 3s ease, transform 4s ease-in;
+            pointer-events: none;
+        }
+
+        .title-image.visible {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(2);
+        }
+
+        .title-image.expand {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(12);
+        }
+
+        .cat-image,
+        .aaa-video {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 5;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+            pointer-events: none;
+        }
+
+        .cat-image.visible,
+        .aaa-video.visible {
+            opacity: 1;
+        }
+
+        .status {
+            position: fixed;
+            left: 30px;
+            bottom: 30px;
+            z-index: 6;
+            color: #fff;
+            font-size: 22px;
+            padding: 12px 20px;
+            border-radius: 12px;
+            background: rgba(0, 0, 0, 0.45);
+            font-family: Arial, "Microsoft YaHei", sans-serif;
+        }
+
+        .status.hidden {
+            opacity: 0;
+        }
+    </style>
+</head>
+<body>
+    <video class="bg-video" autoplay muted loop playsinline>
+        <source src="images/kaitou.mp4" type="video/mp4">
+        当前浏览器不支持视频播放。
+    </video>
+
+    <div class="dark-overlay" id="darkOverlay"></div>
+    <img class="title-image" id="titleImage" src="images/biaoti.png" alt="标题">
+    <div class="white-overlay" id="whiteOverlay"></div>
+    <img class="cat-image" id="catImage" src="images/bianmao.png" alt="变猫">
+    <video class="aaa-video" id="aaaVideo" muted playsinline>
+        <source src="images/aaa.mp4" type="video/mp4">
+        当前浏览器不支持视频播放。
+    </video>
+
+    <div class="status" id="status">请喊：咪咪</div>
+
+    <script>
+        // ============================================================
+        // 声音管理模块 (Sound Manager) - index.html 用
+        // 循环播放背景音乐，收到特定关键词时停止
+        // 自动播放策略：等待用户第一次点击/触摸/按键后播放
+        // ============================================================
+        (function () {
+            const SOUND_DIR = 'images/sound/';
+            let bgMusicAudio = null;
+            let isBgMusicPlaying = false;
+            let userGestureConsumed = false;
+
+            function onUserGesture() {
+                if (userGestureConsumed) {
+                    return;
+                }
+                userGestureConsumed = true;
+                document.removeEventListener('click', onUserGesture);
+                document.removeEventListener('keydown', onUserGesture);
+                document.removeEventListener('touchstart', onUserGesture);
+                console.log('检测到用户手势，尝试播放背景音乐');
+                tryPlayBgMusic();
+            }
+
+            document.addEventListener('click', onUserGesture);
+            document.addEventListener('keydown', onUserGesture);
+            document.addEventListener('touchstart', onUserGesture);
+
+            function tryPlayBgMusic() {
+                if (isBgMusicPlaying) {
+                    return;
+                }
+                bgMusicAudio = new Audio();
+                bgMusicAudio.src = SOUND_DIR + 'kashiyinyue.mp3';
+                bgMusicAudio.loop = true;
+                bgMusicAudio.volume = 0.6;
+
+                const playPromise = bgMusicAudio.play();
+                if (!playPromise) {
+                    return;
+                }
+                playPromise.then(function () {
+                    isBgMusicPlaying = true;
+                    console.log('背景音乐开始播放');
+                }).catch(function (err) {
+                    console.warn('背景音乐播放失败:', err);
+                    bgMusicAudio = null;
+                });
+            }
+
+            function stopBgMusic() {
+                if (bgMusicAudio) {
+                    bgMusicAudio.pause();
+                    bgMusicAudio.currentTime = 0;
+                    isBgMusicPlaying = false;
+                    console.log('背景音乐已停止');
+                }
+            }
+
+            window.soundManager = {
+                tryPlayBgMusic: tryPlayBgMusic,
+                stopBgMusic: stopBgMusic
+            };
+
+            window.addEventListener('load', function () {
+                console.log('index.html 已加载，等待用户手势后播放背景音乐');
+            });
+        })();
+
+        const statusEl = document.getElementById('status');
+        const darkOverlay = document.getElementById('darkOverlay');
+        const titleImage = document.getElementById('titleImage');
+        const whiteOverlay = document.getElementById('whiteOverlay');
+        const catImage = document.getElementById('catImage');
+        const aaaVideo = document.getElementById('aaaVideo');
+        const socket = new WebSocket('ws://localhost:8765');
+        let isTransitioning = false;
+
+        function wait(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        async function playIntroTransition() {
+            if (isTransitioning) {
+                return;
+            }
+
+            isTransitioning = true;
+            statusEl.classList.add('hidden');
+            darkOverlay.classList.add('active');
+            titleImage.classList.add('visible');
+
+            await wait(3000);
+
+            titleImage.classList.add('expand');
+            await wait(2000);
+            whiteOverlay.classList.add('active');
+
+            await wait(1200);
+            await wait(1000);
+
+            catImage.classList.add('visible');
+
+            await wait(2000);
+            aaaVideo.classList.add('visible');
+            aaaVideo.currentTime = 0;
+            try {
+                await aaaVideo.play();
+            } catch (err) {
+                console.warn('视频播放失败，直接跳转:', err);
+                window.location.href = 'next.html';
+            }
+        }
+
+        aaaVideo.onended = function () {
+            window.location.href = 'next.html';
+        };
+
+        socket.onopen = function () {
+            statusEl.textContent = '语音识别已连接，请喊：咪咪';
+            console.log('index.html WebSocket 已连接');
+        };
+
+        socket.onmessage = function (event) {
+            console.log('收到 Python 消息:', event.data);
+
+            const msg = event.data ? event.data.trim().toLowerCase() : '';
+
+            if (msg === 'next') {
+                playIntroTransition();
+                return;
+            }
+
+            if (msg === 'special:mimimimimi') {
+                if (window.soundManager && window.soundManager.stopBgMusic) {
+                    window.soundManager.stopBgMusic();
+                }
+                playIntroTransition();
+                return;
+            }
+
+            if (msg.startsWith('action:')) {
+                const action = msg.split(':')[1];
+                if (window.soundManager && window.soundManager.playByPrefix) {
+                    window.soundManager.playByPrefix('mao1', action);
+                }
+                return;
+            }
+
+            if (msg.endsWith('.png')) {
+                if (window.soundManager && window.soundManager.playByPrefixForFile) {
+                    window.soundManager.playByPrefixForFile(msg);
+                }
+                return;
+            }
+
+            if (window.soundManager && window.soundManager.tryPlayBgMusic) {
+                window.soundManager.tryPlayBgMusic();
+            }
+        };
+
+        socket.onerror = function () {
+            statusEl.textContent = '连接失败，请确认 server.py 已启动';
+        };
+
+        socket.onclose = function () {
+            if (!isTransitioning) {
+                statusEl.textContent = '语音服务已断开';
+            }
+        };
+    </script>
+</body>
+</html>

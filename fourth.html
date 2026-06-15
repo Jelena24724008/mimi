@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>第四页</title>
+<style>
+html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}.bg-video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+</style>
+</head>
+<body>
+<video class="bg-video" autoplay muted playsinline>
+<source src="images/jiewei.mp4" type="video/mp4">
+当前浏览器不支持视频播放。
+</video>
+<script>
+// ============================================================
+// 声音管理模块 (Sound Manager) - fourth.html 用
+// 页面加载后自动循环播放背景音乐
+// ============================================================
+(function() {
+  const SOUND_DIR = 'sound/';
+  let bgMusicAudio = null;
+  let isBgMusicPlaying = false;
+
+  function tryPlayBgMusic() {
+    if (isBgMusicPlaying) {
+      return;
+    }
+    bgMusicAudio = new Audio();
+    bgMusicAudio.src = SOUND_DIR + 'kaishiyinyue.mp3';
+    bgMusicAudio.loop = true;
+    bgMusicAudio.volume = 0.6;
+
+    bgMusicAudio.play().then(function() {
+      isBgMusicPlaying = true;
+      console.log('第四页背景音乐开始播放');
+    }).catch(function(err) {
+      console.warn('第四页背景音乐播放失败:', err);
+      bgMusicAudio = null;
+    });
+  }
+
+  window.soundManager = {
+    tryPlayBgMusic: tryPlayBgMusic
+  };
+
+  window.addEventListener('load', function() {
+    console.log('fourth.html 已加载，开始播放背景音乐');
+    tryPlayBgMusic();
+  });
+})();
+</script>
+</body>
+</html>
